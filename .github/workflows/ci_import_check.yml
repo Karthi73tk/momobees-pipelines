@@ -70,6 +70,33 @@ jobs:
               importlib.import_module(mod)
               print(f"OK: {mod}")
           EOF
+      - name: Informational TradingView read-only smoke check
+        continue-on-error: true
+        run: |
+          python - <<'EOF'
+          from tradingview_screener import Query
+          from tvDatafeed import TvDatafeed, Interval
+
+          q = (
+              Query()
+              .set_markets("india")
+              .select("name", "close", "volume")
+              .order_by("volume", ascending=False)
+              .offset(0)
+              .limit(0 + 5)
+          )
+          total, df_sc = q.get_scanner_data()
+          print(f"tradingview_screener [0,5): total={total}, shape={df_sc.shape}, names={list(df_sc['name'])}")
+
+          tv = TvDatafeed()
+          df_tv = tv.get_hist("NIFTY", "NSE", Interval.in_daily, n_bars=3)
+          if df_tv is None:
+              print("TvDatafeed NIFTY: None returned")
+          else:
+              dates = [str(ts.date()) for ts in df_tv.index]
+              print(f"TvDatafeed NIFTY shape={df_tv.shape}, dates={dates}")
+              print(df_tv[["symbol", "open", "high", "low", "close", "volume"]].to_string())
+          EOF
 
   backstop-imports:
     runs-on: ubuntu-latest
