@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tradingview-screener"
+version = "3.2.1"
+description = "A package for creating stock screeners with the TradingView API"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+dependencies = [
+    "pandas>=2,<4",
+    "requests>=2,<3",
+]
+
+[tool.setuptools.packages.find]
+include = ["tradingview_screener*"]
+
+[tool.setuptools.package-data]
+tradingview_screener = ["py.typed"]

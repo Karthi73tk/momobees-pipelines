@@ -1,0 +1,105 @@
+# Throwaway CI smoke check: verifies dependency installation and module imports
+# without secrets, schedules, or database access.
+# Trigger note: pull_request runs from a branch PR; workflow_dispatch requires
+# this file to exist on the default branch (main) first.
+
+name: CI Import Check (throwaway, no secrets)
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  full-imports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Obviously fake placeholders so modules that validate env on import
+      # (e.g. model_portfolio_runner_d.py) do not sys.exit(1) or hit any DB.
+      NEXT_PUBLIC_SUPABASE_URL:  https://example.invalid
+      SUPABASE_SERVICE_ROLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZha2UiLCJyb2xlIjoic2VydmljZV9yb2xlIn0.fake
+      SUPABASE_URL:              https://example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZha2UiLCJyb2xlIjoiYW5vbiJ9.fake
+      ENCRYPTION_KEY:            AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      TELEGRAM_BOT_TOKEN:        ""
+      TELEGRAM_CHAT_ID:          ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install full requirements
+        run: pip install -r requirements.txt
+      - name: Import all workflow script modules
+        run: |
+          python - <<'EOF'
+          import importlib, sys
+          sys.path[:0] = [".", "scripts", "scripts/swing_professor"]
+
+          modules = [
+              "notify",
+              "tvDatafeed",
+              "tradingview_screener",
+              "kite_crypto",
+              "bluesky_intraday_poller",
+              "bluesky_portfolio_runner_d",
+              "bluesky_screener_d",
+              "nse_session_check",
+              "data_sync_engine_nse_all_d",
+              "sync_etf_prices_d",
+              "sar_pipeline",
+              "sync_universe",
+              "data_sync_engine_n750_d",
+              "data_sync_engine_indices",
+              "sync_index_monthly_returns",
+              "market_pulse_global_d",
+              "pivot_analysis_d",
+              "momentum_scanner",
+              "momentum_weekly_scanner",
+              "portfolio_rebalance_d",
+              "portfolio_nav_snapshot_d",
+              "model_portfolio_runner_d",
+              "backfill_model_portfolio",
+              "rrg_pipeline_w",
+              "stage_analysis_pipeline_w",
+              "weekly_watchlist_pipeline",
+              "daily_rvol_scanner",
+          ]
+          for mod in modules:
+              importlib.import_module(mod)
+              print(f"OK: {mod}")
+          EOF
+
+  backstop-imports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_PUBLIC_SUPABASE_URL:  https://example.invalid
+      SUPABASE_SERVICE_ROLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZha2UiLCJyb2xlIjoic2VydmljZV9yb2xlIn0.fake
+      ENCRYPTION_KEY:            AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      TELEGRAM_BOT_TOKEN:        ""
+      TELEGRAM_CHAT_ID:          ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install backstop requirements
+        run: pip install -r requirements-backstop.txt
+      - name: Verify backstop imports without TradingView packages
+        run: |
+          python - <<'EOF'
+          import importlib, sys
+          sys.path[:0] = [".", "scripts"]
+          for forbidden in ("tvDatafeed", "tradingview_screener"):
+              try:
+                  importlib.import_module(forbidden)
+              except ImportError:
+                  print(f"OK (absent): {forbidden}")
+              else:
+                  raise AssertionError(f"Unexpected package installed: {forbidden}")
+          for mod in ("notify", "kite_crypto", "portfolio_live_price_backstop_h"):
+              importlib.import_module(mod)
+              print(f"OK: {mod}")
+          EOF
