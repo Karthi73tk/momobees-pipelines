@@ -1,0 +1,6 @@
+# Minimal runtime requirements for portfolio_live_price_backstop_h.yml.
+# Uses Kite API directly (no tvdatafeed / tradingview-screener / pandas).
+-c constraints.txt
+supabase>=2.0.0
+python-dotenv>=1.0.0
+cryptography>=42.0.0
