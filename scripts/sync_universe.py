@@ -58,6 +58,11 @@ from tqdm import tqdm
 
 load_dotenv(".env.local")
 
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from tv_symbols import expand_tv_candidates, strip_tv_reit_suffix, to_tv_symbol
+
 # ── Config ────────────────────────────────────────────────────────────────────
 DEFAULT_EXCHANGE = "NSE"
 UNIVERSE_SCHEMA = "universe"
@@ -263,7 +268,7 @@ def fetch_sector_industry_from_db(sb, tickers: List[str]) -> pd.DataFrame:
     print(f"Looking up sector/industry for {len(tickers)} tickers in {NSE_UNIVERSE_TABLE} ...")
     rows: List[dict] = []
     for i in range(0, len(tickers), BATCH_SIZE):
-        batch = tickers[i:i + BATCH_SIZE]
+        batch = expand_tv_candidates(tickers[i:i + BATCH_SIZE], DEFAULT_EXCHANGE)
         resp = (
             sb.schema(UNIVERSE_SCHEMA).table(NSE_UNIVERSE_TABLE)
             .select("ticker, sector, industry")
@@ -272,6 +277,9 @@ def fetch_sector_industry_from_db(sb, tickers: List[str]) -> pd.DataFrame:
         )
         rows.extend(resp.data or [])
     df = pd.DataFrame(rows, columns=["ticker", "sector", "industry"])
+    if not df.empty:
+        df["ticker"] = df["ticker"].apply(strip_tv_reit_suffix)
+        df = df.drop_duplicates(subset=["ticker"], keep="first")
     print(f"  Found sector/industry for {len(df)}/{len(tickers)} tickers in the DB.")
     return df
 
@@ -302,7 +310,7 @@ def fetch_tv_sector_industry() -> pd.DataFrame:
     if not all_frames:
         return pd.DataFrame(columns=["ticker", "sector", "industry"])
     tv_df = pd.concat(all_frames, ignore_index=True).drop_duplicates(subset="name")
-    tv_df["ticker"] = tv_df["name"].apply(clean_symbol)
+    tv_df["ticker"] = tv_df["name"].apply(lambda n: clean_symbol(strip_tv_reit_suffix(n)))
     return tv_df[["ticker", "sector", "industry"]]
 
 
@@ -348,7 +356,7 @@ def fetch_latest_close_with_retry(ticker: str) -> Tuple[Optional[float], Optiona
         try:
             with _connection_semaphore:
                 tv = _get_thread_tv()
-                df = tv.get_hist(symbol=ticker, exchange=DEFAULT_EXCHANGE, interval=Interval.in_daily, n_bars=2)
+                df = tv.get_hist(symbol=to_tv_symbol(ticker, DEFAULT_EXCHANGE), exchange=DEFAULT_EXCHANGE, interval=Interval.in_daily, n_bars=2)
                 time.sleep(REQUEST_DELAY_SEC + random.uniform(0, REQUEST_JITTER))
             if df is None or df.empty:
                 return None, "empty response"

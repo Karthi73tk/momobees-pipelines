@@ -57,6 +57,7 @@ Requirements
 """
 
 import os
+import sys
 import time
 import random
 import json
@@ -100,6 +101,11 @@ try:
     load_dotenv(".env.local")
 except ImportError:
     raise SystemExit("Run: pip install python-dotenv")
+
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from tv_symbols import expand_tv_candidates, strip_tv_reit_suffix, to_tv_symbol
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
@@ -375,7 +381,7 @@ def fetch_history(symbol: str, exchange: str, n_bars: int = N_BARS) -> pd.DataFr
             with _connection_semaphore:
                 tv = get_tv_session(force_new=(attempt > 1))
                 df = tv.get_hist(
-                    symbol=symbol,
+                    symbol=to_tv_symbol(symbol, exchange),
                     exchange=exchange,
                     interval=TIMEFRAME,
                     n_bars=n_bars,
@@ -593,6 +599,7 @@ def fetch_live_screener_snapshot(universe: pd.DataFrame) -> Optional[pd.DataFram
     tickers = sorted({str(t).strip().upper() for t in universe["ticker"].dropna() if str(t).strip()})
     if not tickers:
         return None
+    query_tickers = expand_tv_candidates(tickers, "NSE")
 
     selected_columns = list(dict.fromkeys(SCREENER_COLUMNS.values()))
 
@@ -603,7 +610,7 @@ def fetch_live_screener_snapshot(universe: pd.DataFrame) -> Optional[pd.DataFram
             .select(*selected_columns)
             .where(
                 Column(SCREENER_COLUMNS["exchange"]) == "NSE",
-                Column(SCREENER_COLUMNS["symbol"]).isin(tickers),
+                Column(SCREENER_COLUMNS["symbol"]).isin(query_tickers),
             )
             .limit(SCREENER_LIMIT)
             .get_scanner_data()
@@ -641,7 +648,7 @@ def fetch_live_screener_snapshot(universe: pd.DataFrame) -> Optional[pd.DataFram
         )
         return None
 
-    df["ticker"] = df["ticker"].astype(str).str.upper()
+    df["ticker"] = df["ticker"].astype(str).map(strip_tv_reit_suffix).str.upper()
     for col in ["close", "volume", "ema200", "ath"]:
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors="coerce")

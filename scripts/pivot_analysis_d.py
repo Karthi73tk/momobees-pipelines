@@ -60,6 +60,11 @@ from tvDatafeed import TvDatafeed, Interval
 
 load_dotenv(".env.local")
 
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from tv_symbols import to_tv_symbol
+
 SUPABASE_URL: str = (
     os.environ.get("NEXT_PUBLIC_SUPABASE_URL")
     or os.environ.get("SUPABASE_URL", "")
@@ -239,7 +244,7 @@ def fetch_bars_with_retry(
             with _connection_semaphore:
                 tv = _get_thread_tv()
                 df = tv.get_hist(
-                    symbol   = symbol,
+                    symbol   = to_tv_symbol(symbol, EXCHANGE),
                     exchange = EXCHANGE,
                     interval = interval,
                     n_bars   = n_bars,
