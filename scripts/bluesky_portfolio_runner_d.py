@@ -55,13 +55,14 @@ log = logging.getLogger("bluesky.pf")
 def fetch_prices() -> dict:
     """ticker -> (close, sma50, high) for the whole NSE mainboard (for exits on held names)."""
     px = {}
+    # Query.limit() sets the END of TradingView's [start, end) row range, not the page size.
     for offset in (0, 2000, 4000):
         try:
             _n, df = (Query().set_markets("india").select("name", "close", "SMA50", "high")
                       .where(col("exchange") == "NSE", col("is_primary") == True,
                              col("type") == "stock", col("subtype") == "common",
                              col("market_cap_basic") > 0)
-                      .limit(2000).offset(offset).get_scanner_data())
+                      .offset(offset).limit(offset + 2000).get_scanner_data())
         except Exception:
             break
         if df is None or df.empty:
