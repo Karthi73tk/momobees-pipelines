@@ -49,6 +49,11 @@ import pathlib
 
 load_dotenv(".env.local")
 
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from tv_symbols import strip_tv_reit_suffix, to_tv_symbol
+
 # ── Config ────────────────────────────────────────────────────────────────────
 SUPABASE_URL = (
     os.environ.get("NEXT_PUBLIC_SUPABASE_URL")
@@ -218,6 +223,7 @@ def phase1_screener(universe_tickers: List[str]) -> Tuple[List[dict], List[dict]
 
     df["ticker"] = (
         df["name"]
+        .map(strip_tv_reit_suffix)
         .str.replace("&", "_", regex=False)
         .str.replace(".", "_", regex=False)
     )
@@ -310,7 +316,7 @@ def fetch_ohlcv_with_retry(
             with _connection_semaphore:
                 tv = _get_thread_tv()
                 df = tv.get_hist(
-                    symbol   = symbol,
+                    symbol   = to_tv_symbol(symbol, exchange),
                     exchange = exchange,
                     interval = Interval.in_daily,
                     n_bars   = N_BARS,

@@ -11,6 +11,11 @@ from supabase import create_client
 from dotenv import load_dotenv
 from tvDatafeed import TvDatafeed, Interval
 
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from tv_symbols import strip_tv_reit_suffix, to_tv_symbol
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 log = logging.getLogger("model_portfolio_runner")
 
@@ -50,7 +55,7 @@ def _drop_unsettled_bar(df):
 def fetch_and_cache_ticker(ticker, exchange, min_bars=400):
     for attempt in range(1, 4):
         try:
-            df = tv.get_hist(symbol=ticker, exchange=exchange, interval=Interval.in_daily, n_bars=min_bars)
+            df = tv.get_hist(symbol=to_tv_symbol(ticker, exchange), exchange=exchange, interval=Interval.in_daily, n_bars=min_bars)
             if df is None or df.empty:
                 if attempt < 3:
                     time.sleep(2)
@@ -317,7 +322,10 @@ def run_portfolio_for_date(run_date: str, dry_run: bool = False, sim_state: dict
                 # Find valid new picks from top 25
                 # We need active tickers. Let's fetch universe.nse_universe
                 univ_res = sb.schema("universe").table("nse_universe").select("ticker,is_active,price").execute()
-                univ_map = {row["ticker"]: row for row in univ_res.data}
+                univ_map = {}
+                for row in univ_res.data:
+                    univ_map[row["ticker"]] = row
+                    univ_map.setdefault(strip_tv_reit_suffix(row["ticker"]), row)
                 
                 # Only pull candidates up to rank 50
                 candidates = [p for p in history_picks if p["rank"] <= 50]

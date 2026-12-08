@@ -47,6 +47,7 @@ Requirements
 """
 
 import os
+import sys
 import time
 import random
 import json
@@ -80,6 +81,11 @@ try:
     load_dotenv(".env.local")
 except ImportError:
     raise SystemExit("Run: pip install python-dotenv")
+
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from tv_symbols import to_tv_symbol
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
@@ -371,7 +377,7 @@ def fetch_history(symbol: str, exchange: str, n_bars: int = N_BARS, interval=Non
             with _connection_semaphore:
                 tv = get_tv_session(force_new=(attempt > 1))
                 df = tv.get_hist(
-                    symbol=symbol,
+                    symbol=to_tv_symbol(symbol, exchange),
                     exchange=exchange,
                     interval=interval,
                     n_bars=n_bars,
